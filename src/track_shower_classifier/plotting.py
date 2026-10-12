@@ -1,0 +1,255 @@
+"""Plotting functions for event displays, feature histograms and classifier performance.
+
+Uses a common style: a Times-style serif font, roughly 4 x 3.5 in figures at 160 dpi,
+tiny scatter markers for hits, normalised step histograms, and a small black dot
+for the neutrino vertex.
+"""
+import os
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+BLUE = "#78b3eb"
+SALMON = "#ed9688"
+AQUA = "#9befdf"
+GREEN = "#98ed88"
+
+TRACK_COLOUR = SALMON
+SHOWER_COLOUR = BLUE
+
+PARTICLE_NAMES = {
+    11: "Electron",
+    13: "Muon",
+    22: "Photon",
+    211: "Pion",
+    321: "Kaon",
+    2212: "Proton",
+    1000010020: "Deuteron",
+    0: "Unmatched",
+}
+PARTICLE_COLOURS = {
+    "Electron": BLUE,
+    "Muon": SALMON,
+    "Proton": AQUA,
+    "Photon": "#f5c26b",
+    "Pion": GREEN,
+    "Kaon": "#c9a0e8",
+    "Deuteron": "#f2d27a",
+    "Unmatched": "#bbbbbb",
+}
+
+VIEW_ATTRS = {
+    "u": ("reco_hits_x_u", "reco_hits_u", "reco_adcs_u", "true_neutrino_vtx_u"),
+    "v": ("reco_hits_x_v", "reco_hits_v", "reco_adcs_v", "true_neutrino_vtx_v"),
+    "w": ("reco_hits_x_w", "reco_hits_w", "reco_adcs_w", "true_neutrino_vtx_w"),
+}
+
+
+def use_style():
+    """Apply the project's matplotlib style globally."""
+    plt.rcParams.update({
+        "font.family": "serif",
+        "font.serif": ["Times New Roman", "Times", "STIXGeneral", "DejaVu Serif"],
+        "mathtext.fontset": "stix",
+        "font.size": 10,
+        "axes.labelsize": 10,
+        "legend.fontsize": 10,
+        "figure.figsize": (4, 3.5),
+        "figure.dpi": 160,
+        "savefig.dpi": 160,
+        "savefig.bbox": "tight",
+    })
+
+
+def particle_name(pdg):
+    return PARTICLE_NAMES.get(abs(int(pdg)), str(pdg))
+
+
+def _axes(ax):
+    return (plt.subplots()[1] if ax is None else ax)
+
+
+def plot_event_trajectories(events, event, view="w", ax=None, colour_by="particle", show_vertex=True):
+    """Event display: every PFO's hits in one view, coloured by true particle or by ADC.
+
+    colour_by="particle" gives one colour and one legend entry per particle type
+    (with a legend by particle name); colour_by="adc" colours each hit by its ADC.
+    """
+    ax = _axes(ax)
+    x_attr, z_attr, adc_attr, vtx_attr = VIEW_ATTRS[view.lower()]
+    pfos = np.where(events.event_number == event)[0]
+    labelled = set()
+    scatter = None
+    for i in pfos:
+        x, z = getattr(events, x_attr)[i], getattr(events, z_attr)[i]
+        if len(x) == 0:
+            continue
+        if colour_by == "adc":
+            scatter = ax.scatter(x, z, s=1, c=getattr(events, adc_attr)[i], cmap="RdYlBu_r")
+            continue
+        name = particle_name(events.mc_pdg[i])
+        ax.scatter(x, z, s=1, color=PARTICLE_COLOURS.get(name, "grey"),
+                   label=None if name in labelled else name)
+        labelled.add(name)
+    if show_vertex and len(pfos):
+        i = pfos[0]
+        ax.scatter(events.true_neutrino_vtx_x[i], getattr(events, vtx_attr)[i], s=4, color="black", zorder=3)
+    if scatter is not None:
+        plt.colorbar(scatter, ax=ax, label="ADC for each hit")
+    elif labelled:
+        ax.legend(loc="upper left", markerscale=1)
+    ax.set_xlabel("Drift Coordinate (cm)")
+    ax.set_ylabel(f"{view.upper()} Wire Coordinate (cm)")
+    return ax
+
+
+def plot_pfo(events, i, view="w", ax=None, colour_by_adc=False, show_vertex=True):
+    """Display the hits of a single PFO, with the neutrino vertex as a black dot."""
+    ax = _axes(ax)
+    x_attr, z_attr, adc_attr, vtx_attr = VIEW_ATTRS[view.lower()]
+    x, z = getattr(events, x_attr)[i], getattr(events, z_attr)[i]
+    if colour_by_adc:
+        sc = ax.scatter(x, z, s=1, c=getattr(events, adc_attr)[i], cmap="RdYlBu_r")
+        plt.colorbar(sc, ax=ax, label="ADC for each hit")
+    else:
+        name = particle_name(events.mc_pdg[i])
+        ax.scatter(x, z, s=1, color=PARTICLE_COLOURS.get(name, "grey"))
+    if show_vertex:
+        ax.scatter(events.true_neutrino_vtx_x[i], getattr(events, vtx_attr)[i], s=4, color="black", zorder=3)
+    ax.set_xlabel("Drift Coordinate (cm)")
+    ax.set_ylabel(f"{view.upper()} Wire Coordinate (cm)")
+    return ax
+
+
+def step_hist(samples, bins=50, ax=None, normalise=True, colours=None, xlabel=None, range=None):
+    """Overlaid step histograms from {label: values}, each normalised to sum to 1.
+
+    NaNs are dropped. Default colours: salmon, blue, aquamarine, then green
+    (track and shower first).
+    """
+    ax = _axes(ax)
+    default = [SALMON, BLUE, AQUA, GREEN]
+    for k, (label, values) in enumerate(samples.items()):
+        values = np.asarray(values, dtype=float)
+        values = values[np.isfinite(values)]
+        weights = np.full(len(values), 1 / len(values)) if normalise and len(values) else None
+        colour = (colours or {}).get(label, default[k % len(default)])
+        ax.hist(values, bins=bins, range=range, weights=weights, histtype="step", color=colour, label=label)
+    ax.set_ylabel("Normalised Number of Occurances" if normalise else "Number of PFOs")
+    if xlabel:
+        ax.set_xlabel(xlabel)
+    ax.legend(loc="upper right")
+    return ax
+
+
+def purity_curve(y_true, score, n_thresholds=50):
+    """Purity of each class as the cut on `score` moves (score high = class 1 = track).
+
+    Returns (class-0 purity, class-1 purity) arrays, where
+    track purity = true tracks / everything called a track, and likewise for showers.
+    """
+    y_true = np.asarray(y_true)
+    cuts = np.quantile(score, np.linspace(0, 1, n_thresholds))
+    p0, p1 = [], []
+    for c in cuts:
+        pred = score >= c
+        p1.append(np.mean(y_true[pred] == 1) if pred.any() else 1.0)
+        p0.append(np.mean(y_true[~pred] == 0) if (~pred).any() else 1.0)
+    return np.array(p0), np.array(p1)
+
+
+def plot_purity_roc(y_true, scores, ax=None, labels=("Shower", "Track")):
+    """ROC curve drawn as the purity of class 1 against the purity of class 0.
+
+    `scores` is {label: score array}; several scores are overlaid in different colours.
+    """
+    ax = _axes(ax)
+    default = [SALMON, BLUE, AQUA, GREEN]
+    for k, (label, score) in enumerate(scores.items()):
+        p0, p1 = purity_curve(y_true, score)
+        ax.scatter(p0, p1, s=12, color=default[k % len(default)], label=label)
+    ax.set_xlabel(f"{labels[0]} Purity")
+    ax.set_ylabel(f"{labels[1]} Purity")
+    if len(scores) > 1:
+        ax.legend(loc="lower left")
+    return ax
+
+
+def binomial_efficiency(correct, values, bins):
+    """Efficiency per bin of `values` with binomial errors. Returns (centres, eff, err)."""
+    correct = np.asarray(correct, dtype=float)
+    idx = np.digitize(values, bins) - 1
+    centres, eff, err = [], [], []
+    for b in np.arange(len(bins) - 1):
+        sel = idx == b
+        n = sel.sum()
+        if n == 0:
+            continue
+        e = correct[sel].mean()
+        centres.append(0.5 * (bins[b] + bins[b + 1]))
+        eff.append(e)
+        err.append(np.sqrt(e * (1 - e) / n))
+    return np.array(centres), np.array(eff), np.array(err)
+
+
+def plot_efficiency(correct_by_label, values, bins, ax=None, xlabel="Number of Hits in PFO"):
+    """Efficiency vs `values` with binomial errors, drawn as capped error bars with small points.
+
+    `correct_by_label` is {label: boolean array}, e.g. {"BDT": ..., "Pandora": ...}.
+    """
+    ax = _axes(ax)
+    styles = [(BLUE, SALMON), (SALMON, BLUE), (AQUA, GREEN)]
+    # nudge overlaid series sideways so their error bars don't hide each other
+    shift = 0.06 * np.min(np.diff(bins))
+    for k, (label, correct) in enumerate(correct_by_label.items()):
+        bar, point = styles[k % len(styles)]
+        c, e, s = binomial_efficiency(correct, values, bins)
+        c = c + shift * (k - (len(correct_by_label) - 1) / 2)
+        ax.errorbar(c, e, yerr=s, fmt="o", ms=1.5, color=point, ecolor=bar, capsize=4, label=label)
+    ax.set_ylim(-0.05, 1.05)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("Efficiency")
+    if len(correct_by_label) > 1:
+        ax.legend(loc="lower right")
+    return ax
+
+
+def plot_feature_importance(names, importance, ax=None):
+    """Horizontal bars of mean permutation importance with the fold-to-fold std as error bars.
+
+    `importance` is (n_folds, n_features), e.g. from evaluation.repeated_cv. Features are
+    sorted with the most important at the top.
+    """
+    ax = _axes(ax)
+    importance = np.asarray(importance)
+    mean, std = importance.mean(axis=0), importance.std(axis=0)
+    order = np.argsort(mean)
+    ax.barh(np.arange(len(names)), mean[order], xerr=std[order], color=SALMON,
+            error_kw={"ecolor": BLUE, "capsize": 3})
+    ax.set_yticks(np.arange(len(names)), [names[k] for k in order])
+    ax.axvline(0, color="black", lw=0.8)
+    ax.set_xlabel("Drop in Accuracy When Shuffled")
+    return ax
+
+
+def plot_correlation_matrix(X, names, ax=None):
+    """Pearson correlation between features (rows with any NaN are skipped), with values annotated."""
+    ax = _axes(ax)
+    X = np.asarray(X, dtype=float)
+    corr = np.corrcoef(X[np.isfinite(X).all(axis=1)], rowvar=False)
+    im = ax.imshow(corr, cmap="RdBu_r", vmin=-1, vmax=1)
+    ax.set_xticks(np.arange(len(names)), names, rotation=45, ha="right")
+    ax.set_yticks(np.arange(len(names)), names)
+    for i in range(len(names)):
+        for j in range(len(names)):
+            ax.text(j, i, f"{corr[i, j]:.2f}", ha="center", va="center", fontsize=7,
+                    color="white" if abs(corr[i, j]) > 0.6 else "black")
+    plt.colorbar(im, ax=ax, label="Correlation Coefficient")
+    return ax
+
+
+def save_figure(fig, directory, filename, formats=("svg",)):
+    """Save `fig` as each of `formats` into `directory`, creating it if needed."""
+    os.makedirs(directory, exist_ok=True)
+    for fmt in formats:
+        fig.savefig(os.path.join(directory, f"{filename}.{fmt}"))

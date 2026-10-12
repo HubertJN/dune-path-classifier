@@ -1,3 +1,12 @@
+"""Loader for the simulated DUNE far-detector sample (ROOT file with an `EventTree`).
+
+Adapted from `uproot_io.py`, supplied by the project supervisors as part of the
+course starter kit. Changes from the original: this docstring, the track/shower
+label branches (`isTrueTrack`, `isPandoraTrack`) and `load_dune()`.
+
+`Events` stores the data per PFO: each entry is one PFO, so an event spans several
+consecutive entries. `View` regroups the hits per event for a single wire plane.
+"""
 import uproot, numpy as np
 
 # Helper classes
@@ -60,6 +69,10 @@ class Events:
         self.true_neutrino_vtx_u = tree['trueNuVtxU'].array(library="np")
         self.true_neutrino_vtx_v = tree['trueNuVtxV'].array(library="np")
         self.true_neutrino_vtx_w = tree['trueNuVtxW'].array(library="np")
+        # track/shower labels (1 = track, 0 = shower), absent from older files
+        branches = set(tree.keys())
+        self.is_true_track = tree['isTrueTrack'].array(library="np") if 'isTrueTrack' in branches else None
+        self.is_pandora_track = tree['isPandoraTrack'].array(library="np") if 'isPandoraTrack' in branches else None
         file.close()
         self.make_sequential()
 
@@ -140,3 +153,14 @@ class View:
                                              for e in all_events ]
             self.true_vtx_z = np.array([ events.true_neutrino_vtx_w[np.where(events.event_number == e)][0]
                                         for e in all_events ])
+
+
+def load_dune(filename):
+    """Load a DUNE ROOT file into an `Events` object, including the track/shower labels.
+
+    Raises a ValueError if the file has no `isTrueTrack`/`isPandoraTrack` branches.
+    """
+    events = Events(filename)
+    if events.is_true_track is None or events.is_pandora_track is None:
+        raise ValueError(f"{filename} has no isTrueTrack/isPandoraTrack branches")
+    return events

@@ -1,17 +1,17 @@
 [project]
-name = "dune-path-classifier"
+name = "track-shower-classifier"
 version = "0.1.0"
-description = "DUNE LArTPC track/shower classification project starter kit"
+description = "Track/shower classification of reconstructed particles in liquid-argon TPCs, compared with Pandora"
 requires-python = ">=3.11"
 dependencies = [
     "numpy",
+    "scipy",
+    "scikit-learn>=1.4",
+    "matplotlib",
     "uproot",
     "awkward",
-    "matplotlib",
-    "scikit-learn>=1.4",
-    "ipykernel",
     "h5py",
-    "pandas",
+    "ipykernel",
 ]
 
 [project.optional-dependencies]
@@ -21,5 +21,5 @@ data = ["fsspec[http]", "aiohttp", "requests"]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-py-modules = ["uproot_io"]
+[tool.setuptools.packages.find]
+where = ["src"]
