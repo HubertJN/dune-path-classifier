@@ -1,0 +1,19 @@
+# environments and build artefacts
+.venv/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.DS_Store
+
+# data: course DUNE sample and fetched MicroBooNE files are not redistributed
+data/*
+!data/README.md
+*.root
+*.h5
+*.part
+
+# course material and the old report (not part of the public repo)
+old/
+BTDs.pdf
+EnergyLoss.pdf
+LArTPC_particles_intro.pdf
