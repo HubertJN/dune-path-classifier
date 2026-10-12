@@ -152,6 +152,22 @@ def repeated_cv(make_model, X, y, n_splits=5, n_repeats=10, random_state=0, n_pe
             "accuracy": np.array(accuracy), "importance": np.array(importance)}
 
 
+def cross_validate_models(makers, X, y, n_splits=5, n_repeats=10, random_state=0, n_permutations=5):
+    """Run repeated_cv for every model factory in `makers` ({name: callable}) on the same folds.
+
+    Returns {name: repeated_cv result}. Prints the ROC AUC of each model's mean
+    out-of-fold score as it goes.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    results = {}
+    for name, make in makers.items():
+        results[name] = repeated_cv(make, X, y, n_splits=n_splits, n_repeats=n_repeats,
+                                    random_state=random_state, n_permutations=n_permutations)
+        print(f"{name:14s} ROC AUC {roc_auc_score(y, results[name]['score']):.3f}")
+    return results
+
+
 def fold_spread(cv_result, y, pandora_pred, model_name="Model"):
     """Print the mean and spread of fold accuracy for the model and Pandora on the same folds."""
     y, pandora_pred = np.asarray(y), np.asarray(pandora_pred)

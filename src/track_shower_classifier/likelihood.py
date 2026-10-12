@@ -27,7 +27,8 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 from .features import FEATURE_NAMES
 
 MIN_FIT_POINTS = 5
-LOG_FLOOR = -30.0  # log density used where a PDF evaluates to zero
+LOG_FLOOR = -30.0  # log densities are clipped to [LOG_FLOOR, -LOG_FLOOR] so no feature dominates
+POSITIVE_FLOOR = 1e-6  # zeros are moved here for distributions defined on x > 0
 
 
 class _Density:
@@ -84,8 +85,8 @@ class LikelihoodClassifier(ClassifierMixin, BaseEstimator):
             ok = np.isfinite(X[:, j])
             if ok.any():
                 shower, track = dens
-                lp1 = np.maximum(track.logpdf(X[ok, j]), LOG_FLOOR)
-                lp0 = np.maximum(shower.logpdf(X[ok, j]), LOG_FLOOR)
+                lp1 = np.clip(np.nan_to_num(track.logpdf(X[ok, j]), nan=LOG_FLOOR), LOG_FLOOR, -LOG_FLOOR)
+                lp0 = np.clip(np.nan_to_num(shower.logpdf(X[ok, j]), nan=LOG_FLOOR), LOG_FLOOR, -LOG_FLOOR)
                 out[ok, j] = lp1 - lp0
         return out
 
@@ -147,18 +148,24 @@ class HistogramLikelihood(LikelihoodClassifier):
 
 # ---------------------------------------------------------------- KDE
 
-def _log_transform(values):
-    """True if a feature is positive and spans more than two decades, so a KDE works better in log space.
+def _log_floor(values):
+    """Smallest value used before taking logs: half the smallest positive value, or None.
 
-    The likelihood ratio is unchanged by a monotone transform, because the Jacobian
-    is the same for both classes and cancels.
+    Returns None (no log transform) unless at least 95% of the values are positive and the
+    positive values span more than two decades. A few exact zeros (e.g. LV for perfectly
+    straight slices) are then clipped to the floor. The likelihood ratio is unchanged by a
+    monotone transform, because the Jacobian is the same for both classes and cancels.
     """
-    return len(values) > 0 and values.min() > 0 and values.max() / values.min() > 100
+    pos = values[values > 0]
+    if len(values) == 0 or len(pos) < 0.95 * len(values) or pos.max() / pos.min() <= 100:
+        return None
+    return 0.5 * pos.min()
 
 
 class _KDEDensity(_Density):
     def __init__(self, values, log, grid):
-        t = np.log(values) if log else values
+        # `log` is None (linear) or the floor that values are clipped to before taking logs
+        t = np.log(np.maximum(values, log)) if log else values
         n = len(t)
         spread = min(np.std(t), (np.quantile(t, 0.75) - np.quantile(t, 0.25)) / 1.34) if n > 1 else 0.0
         if not spread > 0:
@@ -173,7 +180,7 @@ class _KDEDensity(_Density):
     def logpdf(self, x):
         if not self.log:
             return np.interp(x, self.grid, self.log_density)
-        t = np.log(np.maximum(x, 1e-300))
+        t = np.log(np.maximum(x, self.log))
         # convert the density per unit log(x) back to a density per unit x
         return np.interp(t, self.grid, self.log_density) - t
 
@@ -193,8 +200,8 @@ class KDELikelihood(LikelihoodClassifier):
         self.log_, self.grid_ = [], []
         for j in range(X.shape[1]):
             v = X[:, j][np.isfinite(X[:, j])]
-            log = _log_transform(v)
-            t = np.log(v) if log else v
+            log = _log_floor(v)
+            t = np.log(np.maximum(v, log)) if log else v
             lo, hi = (t.min(), t.max()) if len(t) else (0.0, 1.0)
             pad = 0.1 * (hi - lo) if hi > lo else 1.0
             self.log_.append(log)
@@ -268,8 +275,8 @@ class _MLEDensity(_Density):
             p = 1.0 / (1.0 + max(v.mean(), 1e-6))  # number of failures before the first success
             return name, {"p": p}, 2 - 2 * stats.geom.logpmf(np.round(v) + 1, p).sum(), \
                 lambda x, p=p: stats.geom.logpmf(np.round(x) + 1, p)
-        if np.any(v <= 0) and fixed.get("floc") == 0.0 and name in ("gamma", "lognorm", "expon"):
-            v = np.maximum(v, 1e-6)
+        floor = POSITIVE_FLOOR if fixed.get("floc") == 0.0 and name in ("gamma", "lognorm", "expon") else -np.inf
+        v = np.maximum(v, floor)
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
@@ -281,7 +288,8 @@ class _MLEDensity(_Density):
             return None
         k = len(params) - len(fixed)
         names = (dist.shapes.split(", ") if dist.shapes else []) + ["loc", "scale"]
-        return name, dict(zip(names, params)), 2 * k - 2 * ll, lambda x, d=dist, p=params: d.logpdf(x, *p)
+        return name, dict(zip(names, params)), 2 * k - 2 * ll, \
+            lambda x, d=dist, p=params, f=floor: d.logpdf(np.maximum(x, f), *p)
 
     def logpdf(self, x):
         x = np.asarray(x, dtype=float)

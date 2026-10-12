@@ -11,33 +11,8 @@ Key decisions:
 
 ## Tasks
 
-### C. MicroBooNE loader
-Decisions (2026-10-12):
-- Schema checked remotely: hit/pandoraHit/pandoraPfp/pandoraPrimary/particle/edep/event tables. There are no PFO parent/child links.
-- **Pandora baseline:** `pandoraPfp_table.pfp_pdg` (13 = track, 11 = shower) is the decision in the tables; `trkshr_score` gives Pandora's ROC curve.
-- **PFOs:** neutrino slice only (the slice with the highest `nu_score`); cosmic PFOs are excluded.
-- **NChildren:** NaN on MicroBooNE, kept on DUNE. The likelihoods must cope with an all-NaN feature.
-- **Truth matching:** hit-count based. Each hit is assigned to the particle with the largest energy fraction for it; the PFO's best match is the particle owning the most hits, and purity is its share of the hits. No purity cut by default (`MIN_PURITY = 0`, set deliberately), as on DUNE.
-- **Events:** 2000 per sample (νe and inclusive).
-- **RED units:** search for a published MicroBooNE ADC→MeV calibration and cite it; if none is found, use ADC/cm.
-- **Network:** this Python lacks CA certificates, so the fetch script must use certifi's bundle.
-- DUNE results stay in the public notebooks and README.
-- Work through B–G autonomously, committing locally per section, and stop only if blocked.
-17. Install `h5py`, then fetch about 2000 events each of the νe and inclusive samples with `scripts/fetch_microboone.py`.
-18. Inspect the HDF5 schema (tables, columns, units) and write it up in `data/README.md`.
-19. Map hits to the common interface:
-    - W plane (collection) only
-    - wire number → cm (0.3 cm pitch)
-    - time → drift cm
-    - integral → ADC
-20. Build per-PFO hit lists, PFO and neutrino vertices, and parent/child links from the Pandora tables.
-21. Truth matching: give each PFO the true particle that owns most of its hits, and set its PDG code.
-22. Work out if MicroBooNe data has existing track/shower labels to use as the baseline.
-23. Make the ADC-to-MeV factor and the geometry constants per-source settings, since 0.0075 MeV/ADC applies to the DUNE simulation only.
-24. Sanity checks:
-    - event displays of a few νe events look right
-    - feature distributions behave as on the DUNE data
-    - label counts are sensible
+### C. MicroBooNE loader (remaining)
+- Sanity-check the inclusive sample once `data/BNB_All_NoWire_00_first2000.h5` has downloaded: load time, species, purity, event display.
 
 ### D. Notebooks
 25. `01_exploration.ipynb`:

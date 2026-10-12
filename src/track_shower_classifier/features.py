@@ -13,12 +13,13 @@ Track vs shower:
 
 Electron vs photon:
     NPD - 3D distance from the neutrino vertex to the PFO vertex
-    RED - energy deposited per cm in the first 5 cm (ADC * 0.0075 MeV)
+    RED - energy deposited per cm in the first 5 cm (DUNE: ADC * 0.0075 MeV; other
+          detectors use the loader's dqdx_to_dedx calibration)
     EF  - fraction of the ADC deposited in the first 5 cm
 
 Size and hierarchy:
     NHits     - number of stored W-view hits (reco_num_hits_w can be a few higher)
-    NChildren - number of daughter PFOs
+    NChildren - number of daughter PFOs (NaN if the data has no PFO hierarchy)
 
 Shape:
     LV  - local line variance: the hits are cut into 5 cm slices along the PFO's main
@@ -40,6 +41,7 @@ FEATURE_NAMES = TRACK_SHOWER_FEATURES + ELECTRON_PHOTON_FEATURES + SIZE_FEATURES
 ADC_TO_MEV = 0.0075
 START_LENGTH_CM = 5.0
 END_FRACTION = 0.25
+MIN_START_EXTENT_CM = 0.3  # about one wire pitch: charge per cm can't be resolved over less
 LV_SEGMENT_CM = 5.0
 LV_MIN_HITS = 4
 # PFO selection for training and evaluation
@@ -101,18 +103,21 @@ def angle_distribution(x, w, bins=50):
     return min(2 * sigma, np.pi)
 
 
-def start_energy(adc, d, length=START_LENGTH_CM):
+def start_energy(adc, d, length=START_LENGTH_CM, dqdx_to_dedx=None):
     """RED and EF from the hits within `length` cm of the PFO vertex.
 
-    RED divides by the extent actually covered (at most `length`), so PFOs
-    shorter than 5 cm give large values.
+    RED divides by the extent actually covered (at most `length`, at least
+    MIN_START_EXTENT_CM), so PFOs shorter than 5 cm give large values. Charge per cm is converted to energy per
+    cm with `dqdx_to_dedx` if given (detector-specific, set by the loader), and
+    with the linear ADC_TO_MEV factor otherwise.
     """
     total = adc.sum()
     near = d <= length
     if total <= 0 or not near.any():
         return np.nan, np.nan
-    extent = min(length, d[near].max())
-    red = adc[near].sum() * ADC_TO_MEV / extent if extent > 0 else np.nan
+    extent = max(min(length, d[near].max()), MIN_START_EXTENT_CM)
+    dqdx = adc[near].sum() / extent
+    red = float(dqdx_to_dedx(dqdx)) if dqdx_to_dedx is not None else dqdx * ADC_TO_MEV
     return red, adc[near].sum() / total
 
 
@@ -191,7 +196,8 @@ def pfo_features(events, i):
     out["NPD"] = neutrino_pfo_distance(events, i)
     x = np.asarray(events.reco_hits_x_w[i], dtype=float)
     out["NHits"] = len(x)
-    out["NChildren"] = len(events.reco_children_indices[i])
+    children = getattr(events, "reco_children_indices", None)
+    out["NChildren"] = len(children[i]) if children is not None else np.nan
     if len(x) < 2:
         return out
     w = np.asarray(events.reco_hits_w[i], dtype=float)
@@ -206,7 +212,7 @@ def pfo_features(events, i):
     out["ED"] = energy_deposition(adc, d)
     out["LI"] = line_integral(x, w)
     out["AD"] = angle_distribution(x, w)
-    out["RED"], out["EF"] = start_energy(adc, d)
+    out["RED"], out["EF"] = start_energy(adc, d, dqdx_to_dedx=getattr(events, "dqdx_to_dedx", None))
     return out
 
 

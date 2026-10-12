@@ -10,10 +10,10 @@ over HTTP range requests and copies only:
 Optical tables (ophit/opflash) and wires are skipped.
 
 Usage:
-    pip install h5py "fsspec[http]" aiohttp requests numpy
-    python fetch_microboone.py --sample nue --n-events 2000
-    python fetch_microboone.py --sample inclusive --n-events 3000
-    python fetch_microboone.py --sample nue --full   # whole file instead (~2 GB)
+    pip install -e ".[data]"
+    python scripts/fetch_microboone.py --sample nue --n-events 2000
+    python scripts/fetch_microboone.py --sample inclusive --n-events 2000
+    python scripts/fetch_microboone.py --sample nue --full   # whole file instead (~2 GB)
 
 Data: MicroBooNE Collaboration, CC-BY 4.0.
   nue NoWire:       https://doi.org/10.5281/zenodo.7261921
@@ -161,6 +161,15 @@ def fetch_subset(url, out_path, n_events, block_size):
     print(f"Wrote {out_path} ({mb:.1f} MB) in {time.time() - t0:.0f} s")
 
 
+def use_certifi_bundle():
+    """Point SSL at certifi's CA bundle if the system Python has none (e.g. python.org builds on macOS)."""
+    try:
+        import certifi
+    except ImportError:
+        return
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sample", choices=SAMPLES, default="nue")
@@ -170,6 +179,7 @@ def main():
     p.add_argument("--full", action="store_true", help="download the whole file instead")
     p.add_argument("--block-mb", type=int, default=8, help="HTTP range-request block size")
     a = p.parse_args()
+    use_certifi_bundle()
 
     os.makedirs(a.out_dir, exist_ok=True)
     url, name = url_for(a.sample, a.file_index)

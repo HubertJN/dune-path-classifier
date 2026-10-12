@@ -24,6 +24,7 @@ PARTICLE_NAMES = {
     211: "Pion",
     321: "Kaon",
     2212: "Proton",
+    2112: "Neutron",
     1000010020: "Deuteron",
     0: "Unmatched",
 }
@@ -35,6 +36,8 @@ PARTICLE_COLOURS = {
     "Pion": GREEN,
     "Kaon": "#c9a0e8",
     "Deuteron": "#f2d27a",
+    "Neutron": "#d9d9d9",
+    "Nucleus": "#a6a6a6",
     "Unmatched": "#bbbbbb",
 }
 
@@ -62,7 +65,11 @@ def use_style():
 
 
 def particle_name(pdg):
-    return PARTICLE_NAMES.get(abs(int(pdg)), str(pdg))
+    """Readable name for a PDG code; nuclei other than the deuteron are grouped as "Nucleus"."""
+    code = abs(int(pdg))
+    if code in PARTICLE_NAMES:
+        return PARTICLE_NAMES[code]
+    return "Nucleus" if code > 1_000_000_000 else str(pdg)
 
 
 def _axes(ax):
@@ -274,6 +281,58 @@ def plot_correlation_matrix(X, names, ax=None):
     return ax
 
 
+FEATURE_LABELS = {
+    "ED": "Fraction of Energy Deposited by Final 25% of PFO",
+    "LI": "Line Integral / Number of Hits (cm)",
+    "AD": "Twice Std. Dev. of Angle Distribution (Radians)",
+    "NPD": "Neutrino-to-PFO Distance (cm)",
+    "RED": "Energy Deposited per cm in First 5 cm (MeV/cm)",
+    "EF": "Fraction of Energy Deposited in First 5 cm",
+    "NHits": "Number of Hits in PFO",
+    "NChildren": "Number of Daughter PFOs",
+    "LV": "Local Line Variance (cm$^2$)",
+}
+LOG_FEATURES = ("NPD", "RED", "NHits", "LV", "LI")
+
+
+def plot_feature_histograms(X, y, names, axes=None, ncols=3, labels=FEATURE_LABELS, log=LOG_FEATURES):
+    """Normalised track and shower histograms for each feature, in a grid.
+
+    Features in `log` are drawn with log-spaced bins on a log x axis; NaNs are dropped and
+    features with no finite values are hidden.
+    """
+    X, y = np.asarray(X, dtype=float), np.asarray(y)
+    if axes is None:
+        nrows = int(np.ceil(len(names) / ncols))
+        _, axes = plt.subplots(nrows, ncols, figsize=(4.3 * ncols, 3.4 * nrows))
+    axes = np.atleast_1d(axes).ravel()
+    for j, (name, ax) in enumerate(zip(names, axes)):
+        v = X[:, j]
+        ok = np.isfinite(v)
+        if not ok.any():
+            ax.set_visible(False)
+            continue
+        lo, hi = np.min(v[ok]), np.max(v[ok])
+        positive = v[ok & (v > 0)]
+        use_log = name in log and len(positive) >= 0.95 * ok.sum()
+        if use_log:
+            # a few exact zeros are drawn in the first bin
+            lo = positive.min()
+            v = np.where(ok, np.maximum(v, lo), v)
+            bins = np.logspace(np.log10(lo), np.log10(hi), 31)
+        elif name == "NChildren":
+            bins = np.arange(-0.5, hi + 1.5)
+        else:
+            bins = np.linspace(lo, hi, 31) if hi > lo else 10
+        step_hist({"Track-like": v[y == 1], "Shower-like": v[y == 0]}, bins=bins, ax=ax,
+                  xlabel=labels.get(name, name))
+        if use_log:
+            ax.set_xscale("log")
+    for ax in axes[len(names):]:
+        ax.set_visible(False)
+    return axes
+
+
 METHOD_STYLES = {"Histogram": ":", "KDE": "-", "MLE": "--"}
 
 
@@ -299,8 +358,10 @@ def plot_pdf_overlay(models, X, y, names, axes=None, ncols=3, linear=("ED", "EF"
         if not ok.any():
             ax.set_visible(False)
             continue
-        log = name not in linear and v[ok].min() > 0 and v[ok].max() / v[ok].min() > 100
-        t = np.log10(v) if log else v
+        pos = v[ok & (v > 0)]
+        log = name not in linear and len(pos) >= 0.95 * ok.sum() and pos.max() / pos.min() > 100
+        floor = 0.5 * pos.min() if log else None
+        t = np.log10(np.maximum(v, floor)) if log else v
         lo, hi = np.nanmin(t[ok]), np.nanmax(t[ok])
         bins = np.linspace(lo, hi, 31) if hi > lo else 10
         for cls, colour in ((1, TRACK_COLOUR), (0, SHOWER_COLOUR)):
