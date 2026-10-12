@@ -214,9 +214,9 @@ def select_pfos(events, min_hits=MIN_SELECTED_HITS, min_purity=MIN_PURITY):
     """Boolean mask of the PFOs used for training and evaluation.
 
     Keeps PFOs that are matched to an MC particle (mc_pdg != 0), have at least
-    `min_hits` W-view hits, and have purity >= `min_purity`. Below 0.5 purity most
-    of a PFO's hits come from other particles, so its truth label doesn't describe
-    what the hits look like.
+    `min_hits` W-view hits, and have purity >= `min_purity`. The default MIN_PURITY
+    of 0 applies no purity cut. Raising it (e.g. to 0.5) removes PFOs where most hits
+    come from other particles, whose truth label doesn't describe what the hits look like.
     """
     n_hits = np.array([len(h) for h in events.reco_hits_w])
     return (events.mc_pdg != 0) & (n_hits >= min_hits) & (events.purity >= min_purity)
