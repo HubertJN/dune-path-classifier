@@ -110,14 +110,43 @@ def copy_attrs(src, dst):
         dst.attrs[k] = v
 
 
+def _expected_len(col, ds, n_rows, k_seq, n_total):
+    if col == SEQ and k_seq is not None:
+        return k_seq
+    if ds.shape and ds.shape[0] == n_total:
+        return n_rows
+    return ds.shape[0] if ds.shape else None
+
+
+def _group_complete(og, g, n_rows, k_seq, n_total):
+    """True if a table in the partial output was fully written by an earlier run."""
+    if og.attrs.get("complete", False):
+        return True
+    for col in g.keys():
+        if col not in og:
+            return False
+        exp = _expected_len(col, g[col], n_rows, k_seq, n_total)
+        if exp is not None and og[col].shape[0] != exp:
+            return False
+    return True
+
+
 def fetch_subset(url, out_path, n_events, block_size):
+    """Copy the first n_events of each KEEP_TABLES table into out_path.
+
+    Writes to out_path + ".part" and resumes it if present: tables completed by an
+    earlier (interrupted) run are kept, and a half-written table is fetched again.
+    """
+    import aiohttp
     import fsspec
 
-    fs = fsspec.filesystem("http")
+    # slow range requests from Zenodo can stall for minutes; don't give up on them early
+    timeout = aiohttp.ClientTimeout(total=None, sock_connect=60, sock_read=600)
+    fs = fsspec.filesystem("http", client_kwargs={"timeout": timeout})
     t0 = time.time()
     with fs.open(url, "rb", block_size=block_size, cache_type="blockcache") as fobj, \
             h5py.File(fobj, "r") as src, \
-            h5py.File(out_path + ".part", "w") as dst:
+            h5py.File(out_path + ".part", "a") as dst:
 
         copy_attrs(src, dst)
         print("Tables in remote file:", ", ".join(src.keys()))
@@ -136,6 +165,12 @@ def fetch_subset(url, out_path, n_events, block_size):
             n_total = g["event_id"].shape[0]
             n_rows, k_seq = rows_for_first_events(g, n_events, event_ids_keep)
             print(f"  {name}: {n_rows:,} / {n_total:,} rows", flush=True)
+            if name in dst:
+                if _group_complete(dst[name], g, n_rows, k_seq, n_total):
+                    dst[name].attrs["complete"] = True
+                    print("    already fetched, skipping")
+                    continue
+                del dst[name]  # half-written by an interrupted run
             og = dst.create_group(name)
             copy_attrs(g, og)
             for col in g.keys():
@@ -155,6 +190,8 @@ def fetch_subset(url, out_path, n_events, block_size):
             bad = sum(tuple(e) not in event_ids_keep for e in ev)
             if bad:
                 print(f"    warning: {bad} rows from events outside the kept set")
+            og.attrs["complete"] = True
+            dst.flush()
 
     os.replace(out_path + ".part", out_path)
     mb = os.path.getsize(out_path) / 1e6
@@ -178,6 +215,7 @@ def main():
     p.add_argument("--out-dir", default="data")
     p.add_argument("--full", action="store_true", help="download the whole file instead")
     p.add_argument("--block-mb", type=int, default=8, help="HTTP range-request block size")
+    p.add_argument("--retries", type=int, default=5, help="resume attempts after network errors")
     a = p.parse_args()
     use_certifi_bundle()
 
@@ -190,7 +228,16 @@ def main():
     else:
         out = os.path.join(a.out_dir, name.replace(".h5", f"_first{a.n_events}.h5"))
         print(f"Streaming subset of {name}")
-        fetch_subset(url, out, a.n_events, a.block_mb << 20)
+        for attempt in range(1, a.retries + 1):
+            try:
+                fetch_subset(url, out, a.n_events, a.block_mb << 20)
+                break
+            except Exception as exc:  # network timeouts surface as several exception types
+                if attempt == a.retries:
+                    raise
+                wait = 30 * attempt
+                print(f"  attempt {attempt} failed ({type(exc).__name__}); resuming in {wait} s", flush=True)
+                time.sleep(wait)
 
 
 if __name__ == "__main__":
