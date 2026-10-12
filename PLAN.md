@@ -11,18 +11,6 @@ Key decisions:
 
 ## Tasks
 
-### E. README, licence, metadata
-30. Save the key figures to `docs/figures/` (event display, PDF overlays, ROC, importance).
-31. README:
-    - one-paragraph summary and results table
-    - figures
-    - feature table, with a short "where the features come from" note and the `<LINK TO FULL REPORT>` stub
-    - data section (course file vs MicroBooNE CC-BY attribution)
-    - install and usage
-    - attribution for the starter kit
-32. Add `COPYING` (GPL-3.0 text) and `COPYING.LESSER` (LGPL-3.0 text), set the pyproject licence, and put `<YOUR NAME>` wherever an author is needed.
-33. `.gitignore`: data, ROOT/HDF5 files, `old/`, the course PDFs, `.venv` and checkpoints. (`PLAN.md` stays tracked locally but is left out of the public branch.) Remove the `.DS_Store` files.
-
 ### F. Local commits
 34. Commit work locally on `main` at the end of each section (A–E). Nothing is pushed.
 

@@ -3,6 +3,14 @@ name = "track-shower-classifier"
 version = "0.1.0"
 description = "Track/shower classification of reconstructed particles in liquid-argon TPCs, compared with Pandora"
 requires-python = ">=3.11"
+readme = "README.md"
+license = {text = "LGPL-3.0-or-later"}
+authors = [{name = "<YOUR NAME>"}]
+classifiers = [
+    "License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = [
     "numpy",
     "scipy",
@@ -15,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-data = ["fsspec[http]", "aiohttp", "requests"]
+data = ["fsspec[http]", "aiohttp", "requests", "certifi"]
 
 [build-system]
 requires = ["setuptools>=61"]
