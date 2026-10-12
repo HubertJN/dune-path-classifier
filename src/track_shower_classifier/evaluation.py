@@ -1,6 +1,6 @@
-"""Compares a track/shower classifier with Pandora's own decision (isPandoraTrack).
+"""Compares track/shower classifiers with Pandora's own decision.
 
-Labels follow the ROOT file: 1 = track, 0 = shower. All errors are binomial.
+Labels: 1 = track, 0 = shower. Errors on rates are binomial.
 """
 import numpy as np
 
@@ -65,6 +65,59 @@ def compare_to_pandora(y_true, model_pred, pandora_pred, pdg, model_name="Model"
           f"only Pandora right: {np.sum(~model_ok & pandora_ok)}   "
           f"both right: {np.sum(model_ok & pandora_ok)}   both wrong: {np.sum(~model_ok & ~pandora_ok)}")
     return {"model": m, "pandora": p}
+
+
+def compare_models(y_true, preds, pdg, baseline="Pandora"):
+    """Print accuracy, efficiency and purity for several classifiers on the same PFOs.
+
+    `preds` is {name: 0/1 predictions}, with the baseline (e.g. Pandora) among them.
+    Also prints efficiency per particle species and, for each model, the number of
+    PFOs where only it or only the baseline is right. Returns {name: summary}.
+    """
+    y_true = np.asarray(y_true)
+    preds = {k: np.asarray(v) for k, v in preds.items()}
+    names = list(preds)
+    width = max(14, max(len(n) for n in names) + 2)
+    summaries = {n: summary(y_true, p) for n, p in preds.items()}
+
+    print(f"{len(y_true)} PFOs: {np.sum(y_true == 1)} tracks, {np.sum(y_true == 0)} showers\n")
+    print(f"{'':20s}" + "".join(f"{n:>{width}s}" for n in names))
+    for key in summaries[names[0]]:
+        print(f"{key:20s}" + "".join(f"{_fmt(*summaries[n][key]):>{width}s}" for n in names))
+
+    print("\nEfficiency by species")
+    species = {n: species_efficiency(y_true, p, pdg) for n, p in preds.items()}
+    for sp in species[names[0]]:
+        label = f"{sp} ({species[names[0]][sp][2]})"
+        print(f"  {label:18s}" + "".join(f"{_fmt(*species[n][sp][:2]):>{width}s}" for n in names))
+
+    if baseline in preds:
+        base_ok = preds[baseline] == y_true
+        print(f"\nHead-to-head with {baseline} (PFOs where only one of the two is right):")
+        for n in names:
+            if n == baseline:
+                continue
+            ok = preds[n] == y_true
+            print(f"  {n:22s} only {n} right: {np.sum(ok & ~base_ok):4d}   only {baseline} right: {np.sum(~ok & base_ok):4d}")
+    return summaries
+
+
+def fold_table(cv_results, y, baseline_pred, baseline="Pandora"):
+    """Mean ± std of fold accuracy for several repeated_cv results, scored on the same folds as the baseline.
+
+    All results must come from repeated_cv with the same splits (same random_state, n_splits, n_repeats).
+    """
+    y, baseline_pred = np.asarray(y), np.asarray(baseline_pred)
+    folds = next(iter(cv_results.values()))["folds"]
+    base = np.array([np.mean(baseline_pred[t] == y[t]) for t in folds])
+    print(f"Accuracy over {len(folds)} folds of ~{len(folds[0])} PFOs (mean ± std across folds):")
+    print(f"  {baseline:22s}{100 * base.mean():5.1f} ± {100 * base.std():4.1f}%")
+    for name, res in cv_results.items():
+        diff = res["accuracy"] - base
+        print(f"  {name:22s}{100 * res['accuracy'].mean():5.1f} ± {100 * res['accuracy'].std():4.1f}%   "
+              f"vs {baseline}: {100 * diff.mean():+5.1f} ± {100 * diff.std():4.1f}% "
+              f"(ahead in {np.sum(diff > 0)}, behind in {np.sum(diff < 0)} folds)")
+    return base
 
 
 def repeated_cv(make_model, X, y, n_splits=5, n_repeats=10, random_state=0, n_permutations=5):

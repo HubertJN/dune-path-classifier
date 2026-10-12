@@ -11,26 +11,18 @@ Key decisions:
 
 ## Tasks
 
-### B. Likelihood classifiers (`likelihood.py`)
-8. Base class following the sklearn interface (`fit`, `decision_function` = log-likelihood ratio, `predict`, `predict_proba`). NaN features contribute 0 to the LLR. It must work with `repeated_cv` and `permutation_importance`.
-9. `HistogramLikelihood`: per-class normalised histograms with bin edges taken from the training data and a small floor for empty bins (the report's method).
-10. `KDELikelihood`: per-class `scipy.stats.gaussian_kde` for each feature.
-11. `MLELikelihood`: candidate distributions per feature, fitted by `scipy.stats` MLE and chosen by AIC:
-    - beta for ED and EF
-    - scaled beta on [0, π] for AD
-    - gamma, lognormal or exponential for LI, NPD, RED and NHits
-    - Poisson or geometric for NChildren
-    - lognormal or gamma for LV (spans several orders of magnitude, so a log-space fit is likely)
-12. Handle the spikes (EF = 1, AD capped at π) with a point mass mixed into the continuous fit, then check the AIC choice again.
-13. Add `fitted_distributions()` returning a table of the chosen distribution and its parameters per feature and class.
-14. Extend `evaluation.py` with `compare_models(y, {name: pred}, pandora_pred, pdg)`: a single table covering all models plus Pandora.
-15. Plotting:
-    - PDF overlay per feature (histogram vs MLE vs KDE, track and shower)
-    - LLR distributions
-    - ROC with all four models and the Pandora star
-16. Run repeated CV for GBDT and the three likelihoods on the DUNE data, and record the results table.
-
 ### C. MicroBooNE loader
+Decisions (2026-10-12):
+- Schema checked remotely: hit/pandoraHit/pandoraPfp/pandoraPrimary/particle/edep/event tables. There are no PFO parent/child links.
+- **Pandora baseline:** `pandoraPfp_table.pfp_pdg` (13 = track, 11 = shower) is the decision in the tables; `trkshr_score` gives Pandora's ROC curve.
+- **PFOs:** neutrino slice only (the slice with the highest `nu_score`); cosmic PFOs are excluded.
+- **NChildren:** NaN on MicroBooNE, kept on DUNE. The likelihoods must cope with an all-NaN feature.
+- **Truth matching:** hit-count based. Each hit is assigned to the particle with the largest energy fraction for it; the PFO's best match is the particle owning the most hits, and purity is its share of the hits. No purity cut by default (`MIN_PURITY = 0`, set deliberately), as on DUNE.
+- **Events:** 2000 per sample (νe and inclusive).
+- **RED units:** search for a published MicroBooNE ADC→MeV calibration and cite it; if none is found, use ADC/cm.
+- **Network:** this Python lacks CA certificates, so the fetch script must use certifi's bundle.
+- DUNE results stay in the public notebooks and README.
+- Work through B–G autonomously, committing locally per section, and stop only if blocked.
 17. Install `h5py`, then fetch about 2000 events each of the νe and inclusive samples with `scripts/fetch_microboone.py`.
 18. Inspect the HDF5 schema (tables, columns, units) and write it up in `data/README.md`.
 19. Map hits to the common interface:
@@ -40,7 +32,7 @@ Key decisions:
     - integral → ADC
 20. Build per-PFO hit lists, PFO and neutrino vertices, and parent/child links from the Pandora tables.
 21. Truth matching: give each PFO the true particle that owns most of its hits, and set its PDG code.
-22. Work out Pandora's own track/shower decision (track score, if stored) to use as the baseline.
+22. Work out if MicroBooNe data has existing track/shower labels to use as the baseline.
 23. Make the ADC-to-MeV factor and the geometry constants per-source settings, since 0.0075 MeV/ADC applies to the DUNE simulation only.
 24. Sanity checks:
     - event displays of a few νe events look right

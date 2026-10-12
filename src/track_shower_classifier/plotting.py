@@ -164,7 +164,7 @@ def plot_purity_roc(y_true, scores, ax=None, labels=("Shower", "Track")):
     `scores` is {label: score array}; several scores are overlaid in different colours.
     """
     ax = _axes(ax)
-    default = [SALMON, BLUE, AQUA, GREEN]
+    default = [SALMON, BLUE, AQUA, GREEN, "#c9a0e8", "#f5c26b"]
     for k, (label, score) in enumerate(scores.items()):
         p0, p1 = purity_curve(y_true, score)
         ax.scatter(p0, p1, s=12, color=default[k % len(default)], label=label)
@@ -272,6 +272,59 @@ def plot_correlation_matrix(X, names, ax=None):
                     color="white" if abs(corr[i, j]) > 0.6 else "black")
     plt.colorbar(im, ax=ax, label="Correlation Coefficient")
     return ax
+
+
+METHOD_STYLES = {"Histogram": ":", "KDE": "-", "MLE": "--"}
+
+
+def plot_pdf_overlay(models, X, y, names, axes=None, ncols=3, linear=("ED", "EF", "AD", "NChildren")):
+    """Per-feature PDFs from fitted likelihood classifiers, drawn over the training data.
+
+    `models` is {method name: fitted LikelihoodClassifier}, e.g. {"Histogram": ..., "KDE": ..., "MLE": ...}.
+    For each feature the normalised data histogram of each class is shaded, and each method's
+    track and shower PDFs are drawn as lines (Histogram dotted, KDE solid, MLE dashed).
+    Positive features spanning more than two decades (except those in `linear`) are shown
+    against log10(x), with the PDFs converted to densities per unit log10(x). Point masses
+    at hard bounds are not drawn.
+    """
+    X, y = np.asarray(X, dtype=float), np.asarray(y)
+    n = len(names)
+    if axes is None:
+        nrows = int(np.ceil(n / ncols))
+        _, axes = plt.subplots(nrows, ncols, figsize=(4.3 * ncols, 3.3 * nrows))
+    axes = np.atleast_1d(axes).ravel()
+    for j, (name, ax) in enumerate(zip(names, axes)):
+        v = X[:, j]
+        ok = np.isfinite(v)
+        if not ok.any():
+            ax.set_visible(False)
+            continue
+        log = name not in linear and v[ok].min() > 0 and v[ok].max() / v[ok].min() > 100
+        t = np.log10(v) if log else v
+        lo, hi = np.nanmin(t[ok]), np.nanmax(t[ok])
+        bins = np.linspace(lo, hi, 31) if hi > lo else 10
+        for cls, colour in ((1, TRACK_COLOUR), (0, SHOWER_COLOUR)):
+            sel = ok & (y == cls)
+            ax.hist(t[sel], bins=bins, density=True, histtype="stepfilled", color=colour, alpha=0.25)
+        grid_t = np.linspace(lo, hi, 400) if hi > lo else np.array([lo])
+        grid_x = 10 ** grid_t if log else grid_t
+        jac = grid_x * np.log(10) if log else 1.0
+        for method, model in models.items():
+            dens = model.densities_[j] if j < len(model.densities_) else None
+            if dens is None:
+                continue
+            for d, colour in zip(dens, (SHOWER_COLOUR, TRACK_COLOUR)):
+                ax.plot(grid_t, np.exp(d.logpdf(grid_x)) * jac, METHOD_STYLES.get(method, "-"),
+                        color=colour, lw=1.2)
+        ax.set_xlabel(f"log$_{{10}}$({name})" if log else name)
+        ax.set_ylabel("Probability Density")
+    for ax in axes[n:]:
+        ax.set_visible(False)
+    handles = [plt.Line2D([], [], color="black", ls=ls, label=m) for m, ls in METHOD_STYLES.items() if m in models]
+    handles += [plt.matplotlib.patches.Patch(color=TRACK_COLOUR, alpha=0.4, label="Track"),
+                plt.matplotlib.patches.Patch(color=SHOWER_COLOUR, alpha=0.4, label="Shower")]
+    axes[0].figure.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False)
+    return axes
 
 
 def save_figure(fig, directory, filename, formats=("svg",)):
