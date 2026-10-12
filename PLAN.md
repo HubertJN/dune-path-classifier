@@ -11,23 +11,6 @@ Key decisions:
 
 ## Tasks
 
-### C. MicroBooNE loader (remaining)
-- Sanity-check the inclusive sample once `data/BNB_All_NoWire_00_first2000.h5` has downloaded: load time, species, purity, event display.
-
-### D. Notebooks
-25. `01_exploration.ipynb`:
-    - data contents
-    - event displays for DUNE and MicroBooNE
-    - feature histograms and correlation matrix
-26. `02_classification.ipynb`:
-    - track/shower: GBDT and the three likelihoods vs Pandora, on DUNE (if the file is present) and on MicroBooNE inclusive data
-    - fitted-distribution table and PDF overlays
-    - importance
-    - held-out check
-27. All markdown cells describe what each section does, in the style already used. Notebooks skip the DUNE sections cleanly if `TrainingFile.root` is missing.
-28. Run all notebooks in a fresh kernel and commit them with outputs.
-29. Delete `project.ipynb` and `transforms.ipynb` (`transforms.ipynb` is unused starter code).
-
 ### E. README, licence, metadata
 30. Save the key figures to `docs/figures/` (event display, PDF overlays, ROC, importance).
 31. README:
