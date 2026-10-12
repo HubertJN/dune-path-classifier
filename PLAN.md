@@ -11,13 +11,10 @@ Key decisions:
 
 ## Tasks
 
-### F. Local commits
-34. Commit work locally on `main` at the end of each section (A–E). Nothing is pushed.
-
-### G. Public history (local only)
-35. Create a local orphan branch `public` with a single commit containing only the files in the target layout (no `PLAN.md`).
-36. Check that commit contains no PDFs, no ROOT/HDF5 files, nothing from `old/`, and no student number (search the whole commit for "1807834").
-37. Stop there: no remote is added and nothing is pushed until you ask.
+### Before publishing (needs a decision from you)
+- An earlier `main` (commit d9ded76) was pushed to `origin` (github.com/HubertJN/dune-path-classifier). Its history contains the course PDFs, `TrainingFile.root`/`TrainingFile.old.root` and `python_scrtp.txt`. Make that GitHub repo private or delete it before publishing; force-pushing a new history doesn't remove old commits from forks or caches.
+- The local branch `public` (commit 8115008) is the clean single-commit version to publish, preferably to a new repo named `track-shower-classifier`.
+- Fill in `<YOUR NAME>` (README, pyproject) and `<LINK TO FULL REPORT>` (README) first.
 
 ## Extensions (not part of this cleanup)
 - **Electron vs photon classifier** on the MicroBooNE νe sample: PFOs truth-matched to e± or γ, with GBDT and the three likelihoods on all features, plus importance and ROC. Pandora has no e/γ decision to compare against.
