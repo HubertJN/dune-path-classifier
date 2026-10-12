@@ -19,6 +19,14 @@ Electron vs photon:
 Size and hierarchy:
     NHits     - number of stored W-view hits (reco_num_hits_w can be a few higher)
     NChildren - number of daughter PFOs
+
+Shape:
+    LV  - local line variance: the hits are cut into 5 cm slices along the PFO's main
+          axis, a straight line is fitted to each slice, and LV is the median over
+          slices of the mean squared perpendicular distance of the slice's hits from
+          its line (cm^2). Short slices keep curved tracks thin and make the value
+          independent of particle size. The line fit can be plain orthogonal (default)
+          or robust (Huber / Tukey); the variance always uses every hit in the slice.
 """
 import numpy as np
 from scipy.optimize import curve_fit
@@ -26,11 +34,14 @@ from scipy.optimize import curve_fit
 TRACK_SHOWER_FEATURES = ["ED", "LI", "AD"]
 ELECTRON_PHOTON_FEATURES = ["NPD", "RED", "EF"]
 SIZE_FEATURES = ["NHits", "NChildren"]
-FEATURE_NAMES = TRACK_SHOWER_FEATURES + ELECTRON_PHOTON_FEATURES + SIZE_FEATURES
+SHAPE_FEATURES = ["LV"]
+FEATURE_NAMES = TRACK_SHOWER_FEATURES + ELECTRON_PHOTON_FEATURES + SIZE_FEATURES + SHAPE_FEATURES
 
 ADC_TO_MEV = 0.0075
 START_LENGTH_CM = 5.0
 END_FRACTION = 0.25
+LV_SEGMENT_CM = 5.0
+LV_MIN_HITS = 4
 # Pandora stores float32 max for PFOs without a reconstructed vertex
 MISSING = 1e30
 
@@ -102,6 +113,65 @@ def start_energy(adc, d, length=START_LENGTH_CM):
     return red, adc[near].sum() / total
 
 
+def fit_line(points, weights=None):
+    """Weighted orthogonal (total least squares) line fit to (n, 2) points.
+
+    Returns (centre, direction, normal) as unit vectors; the direction is the
+    principal axis of the weighted covariance.
+    """
+    weights = np.ones(len(points)) if weights is None else weights
+    centre = (points * weights[:, None]).sum(axis=0) / weights.sum()
+    d = points - centre
+    _, vectors = np.linalg.eigh((d * weights[:, None]).T @ d / weights.sum())
+    return centre, vectors[:, 1], vectors[:, 0]
+
+
+def robust_line(points, weighting="plain", n_iter=20):
+    """Orthogonal line fit, optionally made robust by iteratively reweighting the hits.
+
+    weighting="plain" is a single orthogonal fit. "huber" (k = 1.345) down-weights hits
+    with large perpendicular residuals; "tukey" (c = 4.685) gives zero weight to hits
+    beyond c robust standard deviations. The scale is the MAD of the residuals.
+    Returns (centre, direction, normal).
+    """
+    centre, direction, normal = fit_line(points)
+    if weighting == "plain":
+        return centre, direction, normal
+    for _ in range(n_iter):
+        r = (points - centre) @ normal
+        scale = 1.4826 * np.median(np.abs(r - np.median(r))) + 1e-3
+        if weighting == "huber":
+            u = np.abs(r) / (1.345 * scale)
+            weights = np.where(u <= 1, 1.0, 1.0 / np.maximum(u, 1e-12))
+        elif weighting == "tukey":
+            u = r / (4.685 * scale)
+            weights = np.where(np.abs(u) < 1, (1 - u ** 2) ** 2, 0.0)
+        else:
+            raise ValueError(f"unknown weighting {weighting!r}")
+        if weights.sum() < 2:
+            break
+        centre, direction, normal = fit_line(points, weights)
+    return centre, direction, normal
+
+
+def local_line_variance(x, w, segment=LV_SEGMENT_CM, weighting="plain", min_hits=LV_MIN_HITS):
+    """LV: median over `segment`-cm slices of the variance of the hits about a line fitted to each slice.
+
+    Slices run along the PFO's main axis; slices with fewer than `min_hits` hits are skipped,
+    and NaN is returned if none qualify.
+    """
+    points = np.column_stack([x, w])
+    centre, direction, _ = fit_line(points)
+    along = (points - centre) @ direction
+    variances = []
+    for start in np.arange(along.min(), along.max() + 1e-9, segment):
+        part = points[(along >= start) & (along < start + segment)]
+        if len(part) >= min_hits:
+            c, _, normal = robust_line(part, weighting)
+            variances.append(np.mean(((part - c) @ normal) ** 2))
+    return np.median(variances) if variances else np.nan
+
+
 def neutrino_pfo_distance(events, i):
     """NPD: 3D distance between the reconstructed neutrino vertex and the PFO vertex."""
     vtx = [events.reco_particle_vtx_3d_x[i], events.reco_particle_vtx_3d_y[i], events.reco_particle_vtx_3d_z[i]]
@@ -123,6 +193,7 @@ def pfo_features(events, i):
         return out
     w = np.asarray(events.reco_hits_w[i], dtype=float)
     adc = np.asarray(events.reco_adcs_w[i], dtype=float)
+    out["LV"] = local_line_variance(x, w)
     vtx_x, vtx_w = events.reco_particle_vtx_x[i], events.reco_particle_vtx_w[i]
     if _missing(vtx_x, vtx_w):
         # no PFO vertex: start from the hit closest to the neutrino vertex

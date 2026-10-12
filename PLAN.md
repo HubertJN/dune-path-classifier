@@ -20,6 +20,7 @@ Key decisions:
     - scaled beta on [0, π] for AD
     - gamma, lognormal or exponential for LI, NPD, RED and NHits
     - Poisson or geometric for NChildren
+    - lognormal or gamma for LV (spans several orders of magnitude, so a log-space fit is likely)
 12. Handle the spikes (EF = 1, AD capped at π) with a point mass mixed into the continuous fit, then check the AIC choice again.
 13. Add `fitted_distributions()` returning a table of the chosen distribution and its parameters per feature and class.
 14. Extend `evaluation.py` with `compare_models(y, {name: pred}, pandora_pred, pdg)`: a single table covering all models plus Pandora.
@@ -82,6 +83,5 @@ Key decisions:
 
 ## Extensions (not part of this cleanup)
 - **Electron vs photon classifier** on the MicroBooNE νe sample: PFOs truth-matched to e± or γ, with GBDT and the three likelihoods on all features, plus importance and ROC. Pandora has no e/γ decision to compare against.
-- **Fit-RMS feature** from the old Event Plotting notebooks, checked against the correlation matrix and permutation importance.
 
 **Data caveat (e/γ):** `TrainingFile.root` has only 14 electrons and 52 photons, so the e/γ classifier needs the MicroBooNE νe sample.
