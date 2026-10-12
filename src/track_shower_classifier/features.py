@@ -42,6 +42,9 @@ START_LENGTH_CM = 5.0
 END_FRACTION = 0.25
 LV_SEGMENT_CM = 5.0
 LV_MIN_HITS = 4
+# PFO selection for training and evaluation
+MIN_SELECTED_HITS = 2
+MIN_PURITY = 0
 # Pandora stores float32 max for PFOs without a reconstructed vertex
 MISSING = 1e30
 
@@ -205,6 +208,18 @@ def pfo_features(events, i):
     out["AD"] = angle_distribution(x, w)
     out["RED"], out["EF"] = start_energy(adc, d)
     return out
+
+
+def select_pfos(events, min_hits=MIN_SELECTED_HITS, min_purity=MIN_PURITY):
+    """Boolean mask of the PFOs used for training and evaluation.
+
+    Keeps PFOs that are matched to an MC particle (mc_pdg != 0), have at least
+    `min_hits` W-view hits, and have purity >= `min_purity`. Below 0.5 purity most
+    of a PFO's hits come from other particles, so its truth label doesn't describe
+    what the hits look like.
+    """
+    n_hits = np.array([len(h) for h in events.reco_hits_w])
+    return (events.mc_pdg != 0) & (n_hits >= min_hits) & (events.purity >= min_purity)
 
 
 def compute_features(events, names=FEATURE_NAMES):

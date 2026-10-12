@@ -175,41 +175,67 @@ def plot_purity_roc(y_true, scores, ax=None, labels=("Shower", "Track")):
     return ax
 
 
-def binomial_efficiency(correct, values, bins):
-    """Efficiency per bin of `values` with binomial errors. Returns (centres, eff, err)."""
+def equal_count_bins(values, n_bins):
+    """Bin edges holding roughly equal numbers of entries and covering every value."""
+    values = np.asarray(values, dtype=float)
+    edges = np.unique(np.quantile(values, np.linspace(0, 1, n_bins + 1)))
+    edges[-1] = np.nextafter(edges[-1], np.inf)  # include the maximum in the last bin
+    return edges
+
+
+def binomial_efficiency(correct, values, bins, z=1.0):
+    """Efficiency per bin of `values` with Wilson score intervals (z = 1 gives about 68%).
+
+    Unlike the plain binomial error, the Wilson interval stays non-zero when a bin is
+    0% or 100% efficient. Returns (x, eff, err_low, err_high, n): x is the median of the
+    values in each non-empty bin and n the number of entries.
+    """
     correct = np.asarray(correct, dtype=float)
+    values = np.asarray(values, dtype=float)
     idx = np.digitize(values, bins) - 1
-    centres, eff, err = [], [], []
-    for b in np.arange(len(bins) - 1):
+    rows = []
+    for b in range(len(bins) - 1):
         sel = idx == b
         n = sel.sum()
         if n == 0:
             continue
         e = correct[sel].mean()
-        centres.append(0.5 * (bins[b] + bins[b + 1]))
-        eff.append(e)
-        err.append(np.sqrt(e * (1 - e) / n))
-    return np.array(centres), np.array(eff), np.array(err)
+        centre = (e + z ** 2 / (2 * n)) / (1 + z ** 2 / n)
+        half = z * np.sqrt(e * (1 - e) / n + z ** 2 / (4 * n ** 2)) / (1 + z ** 2 / n)
+        # clip: at 0% or 100% one bound equals e up to rounding
+        rows.append((np.median(values[sel]), e, max(e - (centre - half), 0.0), max(centre + half - e, 0.0), n))
+    x, eff, lo, hi, n = (np.array(col) for col in zip(*rows))
+    return x, eff, lo, hi, n.astype(int)
 
 
-def plot_efficiency(correct_by_label, values, bins, ax=None, xlabel="Number of Hits in PFO"):
-    """Efficiency vs `values` with binomial errors, drawn as capped error bars with small points.
+def plot_efficiency(correct_by_label, values, bins=8, ax=None, xlabel="Number of Hits in PFO", log=True):
+    """Efficiency vs `values` with Wilson errors, drawn as capped error bars with small points.
 
-    `correct_by_label` is {label: boolean array}, e.g. {"BDT": ..., "Pandora": ...}.
+    `correct_by_label` is {label: boolean array}, e.g. {"GBDT": ..., "Pandora": ...}.
+    `bins` is either an array of edges or a number of bins, in which case each bin holds
+    roughly the same number of entries and the bins cover the full range. Points sit at
+    the median value in each bin, and the number of entries per bin is written above it.
     """
     ax = _axes(ax)
+    edges = equal_count_bins(values, bins) if np.isscalar(bins) else np.asarray(bins, dtype=float)
     styles = [(BLUE, SALMON), (SALMON, BLUE), (AQUA, GREEN)]
-    # nudge overlaid series sideways so their error bars don't hide each other
-    shift = 0.06 * np.min(np.diff(bins))
+    n_series = len(correct_by_label)
     for k, (label, correct) in enumerate(correct_by_label.items()):
         bar, point = styles[k % len(styles)]
-        c, e, s = binomial_efficiency(correct, values, bins)
-        c = c + shift * (k - (len(correct_by_label) - 1) / 2)
-        ax.errorbar(c, e, yerr=s, fmt="o", ms=1.5, color=point, ecolor=bar, capsize=4, label=label)
-    ax.set_ylim(-0.05, 1.05)
+        x, e, lo, hi, n = binomial_efficiency(correct, values, edges)
+        # nudge overlaid series sideways so their error bars don't hide each other
+        offset = k - (n_series - 1) / 2
+        x_plot = x * 1.06 ** offset if log else x + 0.02 * np.ptp(edges) * offset
+        ax.errorbar(x_plot, e, yerr=[lo, hi], fmt="o", ms=1.5, color=point, ecolor=bar, capsize=4, label=label)
+    for xi, ni in zip(x, n):
+        ax.text(xi, 1.08, str(ni), ha="center", va="bottom", fontsize=7)
+    if log:
+        ax.set_xscale("log")
+    ax.set_ylim(-0.05, 1.17)
+    ax.set_yticks(np.linspace(0, 1, 6))
     ax.set_xlabel(xlabel)
     ax.set_ylabel("Efficiency")
-    if len(correct_by_label) > 1:
+    if n_series > 1:
         ax.legend(loc="lower right")
     return ax
 
