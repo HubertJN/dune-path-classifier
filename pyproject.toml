@@ -1,7 +1,7 @@
 [project]
 name = "track-shower-classifier"
 version = "0.1.0"
-description = "Track/shower classification of reconstructed particles in liquid-argon TPCs, compared with Pandora"
+description = "Reconstruction of the DUNE track/shower and electron/photon separation study"
 requires-python = ">=3.11"
 readme = "README.md"
 license = {text = "LGPL-3.0-or-later"}
@@ -15,15 +15,12 @@ dependencies = [
     "numpy",
     "scipy",
     "scikit-learn>=1.4",
+    "pandas",
+    "tabulate",
     "matplotlib",
     "uproot",
     "awkward",
-    "h5py",
-    "ipykernel",
 ]
-
-[project.optional-dependencies]
-data = ["fsspec[http]", "aiohttp", "requests", "certifi"]
 
 [build-system]
 requires = ["setuptools>=61"]
