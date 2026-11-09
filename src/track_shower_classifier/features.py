@@ -78,7 +78,7 @@ def pfo_features(events, i):
 
 
 def build_table(events, min_hits=2):
-    """One row per usable PFO: the six variables, number of hits, true PDG and Pandora's track flag.
+    """One row per usable PFO: the six variables, event number, number of hits, true PDG and Pandora's track flag.
 
     Keeps PFOs matched to an MC particle (pdg != 0) with at least `min_hits` W-view hits.
     Adds `is_track` (truth: everything except e+-, gamma) and `pandora_track`.
@@ -88,7 +88,7 @@ def build_table(events, min_hits=2):
         n = len(events.reco_hits_w[i])
         if events.mc_pdg[i] == 0 or n < min_hits:
             continue
-        rows.append({**pfo_features(events, i), "n_hits": n, "pdg": int(events.mc_pdg[i]),
+        rows.append({**pfo_features(events, i), "event": int(events.event_number[i]), "n_hits": n, "pdg": int(events.mc_pdg[i]),
                      "pandora_track": int(events.is_pandora_track[i])})
     df = pd.DataFrame(rows).dropna()
     df["is_track"] = (~df["pdg"].abs().isin([11, 22])).astype(int)
