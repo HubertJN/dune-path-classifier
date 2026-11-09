@@ -8,7 +8,8 @@ Track vs shower:
 
 Electron vs photon:
     NPD - distance from the neutrino vertex to the PFO vertex
-    RED - energy deposited per cm in the first 5 cm (ADC x 0.0075 MeV)
+    RED - energy deposited per cm in the first 5 cm (ADC x 0.0075 MeV on DUNE; MicroBooNE
+          uses its own ADC-to-MeV calibration, set by the loader)
     EF  - fraction of the ADC deposited in the first 5 cm
 
 Hits are ordered by distance from the PFO vertex, which is used as the distance travelled.
@@ -69,7 +70,9 @@ def pfo_features(events, i):
     near = d <= START_LENGTH_CM
     if near.any():
         extent = max(min(START_LENGTH_CM, d[near].max()), 0.3)  # >= about one wire pitch
-        out["RED"] = adc[near].sum() / extent * ADC_TO_MEV
+        dqdx = adc[near].sum() / extent
+        convert = getattr(events, "dqdx_to_dedx", None)
+        out["RED"] = float(convert(dqdx)) if convert is not None else dqdx * ADC_TO_MEV
         out["EF"] = adc[near].sum() / total
     return out
 

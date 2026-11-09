@@ -1,4 +1,4 @@
-"""Reproduce the report's analysis on data/TrainingFile.root. Writes figures and tables to results/."""
+"""Reproduce the report's analysis on a MicroBooNE open sample (or the DUNE file). Writes figures and tables to results/<dataset>/."""
 import argparse
 import warnings
 from pathlib import Path
@@ -12,11 +12,17 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from track_shower_classifier.classifiers import make_bdt, make_likelihood
 from track_shower_classifier.evaluation import binomial_error, max_purities, species_table
 from track_shower_classifier.features import ELECTRON_PHOTON_FEATURES, TRACK_SHOWER_FEATURES, build_table
-from track_shower_classifier.io import load_dune
+from track_shower_classifier.io import load_dune, load_microboone
 
 warnings.filterwarnings("ignore", message="Bins whose width")  # AD is capped at pi, so some quantile bins collapse
 
-NAMES = {11: "Electron", 13: "Muon", 22: "Photon", 211: "Pi", 321: "K", 2212: "Proton", 1000010020: "Deuteron"}
+DATASETS = {  # name -> (file, loader)
+    "nue": ("data/nue_NoWire_00_first2000.h5", load_microboone),
+    "inclusive": ("data/BNB_All_NoWire_00_first2000.h5", load_microboone),
+    "dune": ("data/TrainingFile.root", load_dune),
+}
+NAMES = {11: "Electron", 13: "Muon", 22: "Photon", 211: "Pi", 321: "K", 2212: "Proton", 2112: "Neutron", 1000010020: "Deuteron",
+         1000020040: "Alpha", 1000180400: "Ar40"}
 TASKS = {  # name -> (features, label column, class-0 name, class-1 name)
     "trackshower": (TRACK_SHOWER_FEATURES, "is_track", "Shower", "Track"),
     "eg": (ELECTRON_PHOTON_FEATURES, "is_photon", "Electron", "Photon"),
@@ -47,9 +53,11 @@ def efficiency_vs_hits(ax, df, correct, bins=8):
     ax.set(xscale="log", xlabel="Number of hits in PFO", ylabel="Efficiency")
 
 
-def main(root_file, out):
+def main(dataset, out):
+    path, loader = DATASETS[dataset]
+    out = out / dataset
     out.mkdir(exist_ok=True, parents=True)
-    df = build_table(load_dune(root_file))
+    df = build_table(loader(path))
     df["is_photon"] = (df["pdg"].abs() == 22).astype(int)
     df.to_csv(out / "features.csv", index=False)
     cv = StratifiedKFold(5, shuffle=True, random_state=0)
@@ -95,7 +103,7 @@ def main(root_file, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="data/TrainingFile.root")
+    ap.add_argument("--dataset", choices=DATASETS, default="nue")
     ap.add_argument("--out", default="results", type=Path)
     a = ap.parse_args()
-    main(a.data, a.out)
+    main(a.dataset, a.out)

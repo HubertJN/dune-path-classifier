@@ -18,5 +18,9 @@ def make_likelihood(n_bins=10):
 
 
 def make_bdt():
-    """Boosted decision trees (sklearn's histogram gradient boosting) with 100 iterations."""
-    return HistGradientBoostingClassifier(max_iter=100, random_state=0)
+    """Boosted decision trees (sklearn's histogram gradient boosting) with 100 iterations.
+
+    Classes are weighted to balance them, matching the equal priors of the likelihood
+    (the MicroBooNE sample has about 4x more electrons than photons).
+    """
+    return HistGradientBoostingClassifier(max_iter=100, class_weight="balanced", random_state=0)

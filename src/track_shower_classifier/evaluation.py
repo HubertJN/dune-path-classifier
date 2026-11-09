@@ -25,11 +25,15 @@ def species_table(df, correct, names):
     return t.drop(columns=["sum"]).rename(columns={"count": "PFOs"})
 
 
-def max_purities(y, score):
+def max_purities(y, score, min_recall=0.1):
     """Maximum purity of class 1 (score cut upwards) and class 0 (score cut downwards).
 
     Purity = true positives / (true positives + false positives), i.e. sklearn's precision.
+    Cuts that keep less than `min_recall` of the class are ignored, since purity at the
+    extreme tail rests on a handful of PFOs.
     """
-    p1, _, _ = precision_recall_curve(y, score)
-    p0, _, _ = precision_recall_curve(1 - y, -score)
-    return p1[:-1].max(), p0[:-1].max()
+    out = []
+    for target, s in ((y, score), (1 - y, -score)):
+        p, r, _ = precision_recall_curve(target, s)
+        out.append(p[:-1][r[:-1] >= min_recall].max())
+    return out[0], out[1]
