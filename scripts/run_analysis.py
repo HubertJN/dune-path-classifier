@@ -1,4 +1,4 @@
-"""Reproduce the report's analysis on the combined MicroBooNE nue + inclusive samples. Writes figures and tables to results/."""
+"""Run the track/shower and electron/photon analysis on the combined MicroBooNE nue + inclusive samples. Writes figures and tables to results/."""
 import warnings
 from pathlib import Path
 

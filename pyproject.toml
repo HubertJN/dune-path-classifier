@@ -1,7 +1,7 @@
 [project]
 name = "track-shower-classifier"
 version = "0.1.0"
-description = "Reconstruction of the DUNE track/shower and electron/photon separation study"
+description = "Track/shower and electron/photon separation in liquid-argon TPCs, a redo of my Master's project"
 requires-python = ">=3.11"
 readme = "README.md"
 license = {text = "LGPL-3.0-or-later"}

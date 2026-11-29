@@ -12,7 +12,7 @@ data/*
 *.h5
 *.part
 
-# course material and the old report (not part of the public repo)
+# course material and my original Master's project work (not part of the public repo)
 old/
 BTDs.pdf
 EnergyLoss.pdf

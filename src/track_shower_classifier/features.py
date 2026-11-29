@@ -1,4 +1,4 @@
-"""The six PFO variables of the report, computed from the W (collection) view.
+"""The six PFO variables from my Master's project, computed from the W (collection) view.
 
 Track vs shower:
     ED  - fraction of the ADC deposited in the last 25% of the PFO's extent
